@@ -1,0 +1,80 @@
+{{!
+  Custom typescript-fetch model template.
+
+  Patch over the default to fix discriminated-union inhabitability. When the
+  parent ApiAction is a oneOf with discriminator, each variant inherits a `type`
+  property whose enum has exactly one allowed value (e.g. `type: ["Flux2Pro"]`).
+  The default template emits that as `type: Flux2ProTypeEnum` — a nominal enum
+  type. The discriminator union expands to `{ type: 'Flux2Pro' } & Flux2Pro`,
+  and TS intersects the literal `'Flux2Pro'` with the nominal `Flux2ProTypeEnum`
+  to `never`, making the union member uninhabitable.
+
+  Fix: for single-valued string enums, emit the property type as the string
+  literal itself (`type: 'Flux2Pro'`). The intersection with the discriminator
+  literal collapses cleanly. Multi-valued enums fall through to the default
+  `datatypeWithEnum` emission so things like `ApiStatus` keep working.
+
+  Detection uses Mustache iteration markers: an item that is both `-first` and
+  `-last` is the only element — i.e., the enum has exactly one value.
+}}/**
+ * {{#lambda.indented_star_1}}{{{unescapedDescription}}}{{/lambda.indented_star_1}}
+ * @export
+ * @interface {{classname}}
+ */
+export interface {{classname}} {{#parent}}extends {{{.}}} {{/parent}}{
+{{#additionalPropertiesType}}
+    [key: string]: {{{additionalPropertiesType}}}{{#hasVars}} | any{{/hasVars}};
+{{/additionalPropertiesType}}
+{{#vars}}
+    /**
+     * {{#lambda.indented_star_4}}{{{unescapedDescription}}}{{/lambda.indented_star_4}}
+     * @type {{=<% %>=}}{<%&datatypeWithEnum%>}<%={{ }}=%>
+     * @memberof {{classname}}
+    {{#deprecated}}
+     * @deprecated
+    {{/deprecated}}
+     */
+{{#isEnum}}
+{{^allowableValues.enumVars.1}}
+    {{#isReadOnly}}readonly {{/isReadOnly}}{{name}}{{^required}}?{{/required}}: {{{allowableValues.enumVars.0.value}}}{{#isNullable}} | null{{/isNullable}};
+{{/allowableValues.enumVars.1}}
+{{#allowableValues.enumVars.1}}
+    {{#isReadOnly}}readonly {{/isReadOnly}}{{name}}{{^required}}?{{/required}}: {{{datatypeWithEnum}}}{{#isNullable}} | null{{/isNullable}};
+{{/allowableValues.enumVars.1}}
+{{/isEnum}}
+{{^isEnum}}
+    {{#isReadOnly}}readonly {{/isReadOnly}}{{name}}{{^required}}?{{/required}}: {{{datatypeWithEnum}}}{{#isNullable}} | null{{/isNullable}};
+{{/isEnum}}
+{{/vars}}
+}{{#hasEnums}}
+
+{{#vars}}
+{{#isEnum}}
+{{#allowableValues.enumVars.1}}
+{{#stringEnums}}
+/**
+* @export
+* @enum {string}
+*/
+export enum {{classname}}{{enumName}} {
+{{#allowableValues}}
+    {{#enumVars}}
+    {{{name}}} = {{{value}}}{{^-last}},{{/-last}}
+    {{/enumVars}}
+{{/allowableValues}}
+}
+{{/stringEnums}}{{^stringEnums}}
+/**
+ * @export
+ */
+export const {{classname}}{{enumName}} = {
+{{#allowableValues}}
+    {{#enumVars}}
+    {{{name}}}: {{{value}}}{{^-last}},{{/-last}}
+    {{/enumVars}}
+{{/allowableValues}}
+} as const;
+export type {{classname}}{{enumName}} = typeof {{classname}}{{enumName}}[keyof typeof {{classname}}{{enumName}}];
+{{/stringEnums}}
+{{/allowableValues.enumVars.1}}
+{{/isEnum}}{{/vars}}{{/hasEnums}}{{>validationAttributes}}
